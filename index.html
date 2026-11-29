@@ -658,7 +658,7 @@ details.sub > .settings { padding-bottom: 6px; }
     <section class="panel">
       <h2>3D <span class="actions" style="margin:0"><select id="asmColor" aria-label="Colour by"><option value="cluster">Colour by cluster</option><option value="program">Colour by program</option><option value="model">Colour by original model</option></select>
         <label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="asmFuse"> Fuse</label><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="asmPathsChk"> Paths</label><select id="asmGumMode" aria-label="What the gumball moves" title="Whole cluster moves the cluster; One piece moves only the clicked piece, in this assembly only (the original cluster is not changed)"><option value="cluster">Move: whole cluster</option><option value="piece">Move: one piece</option></select>
-        <button class="btn small primary" id="asmExport">Export</button></span></h2>
+        <select id="asmFmt" aria-label="Export file type" title="OBJ for Rhino; STL for slicers like Bambu Studio (one file, all pieces)"><option value="obj">OBJ</option><option value="stl">STL</option></select><button class="btn small primary" id="asmExport">Export</button></span></h2>
       <canvas id="asmViewer"></canvas>
       <div class="secbar" id="asmSec"></div>
       <div class="vhint" style="padding:6px 14px 10px">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · double-click to re-frame. Click a piece to get the gumball (click empty space or press Esc to let go): drag its arrows to move it anywhere, any height. Switch Move to "one piece" to move a single piece in this assembly only. Pink is your outline (dashed: the height limit).</div>
@@ -5571,12 +5571,13 @@ async function exportModel(name, meshes, paths, what, opt) {
   const wantLines = !!(paths && paths.length) && (mode === 'lines' || mode === 'both'), wantPipes = !!(paths && paths.length) && (mode === 'pipes' || mode === 'both' || (fmt === 'stl' && mode === 'lines'));
   const zu = (x, y, z) => [x * f, -z * f, y * f], all = meshes.slice(); if (wantPipes) all.push(Object.assign({ name: 'circulation_pipes' }, pipeMesh(paths, 0.5)));
   const files = [], base = safe(name);
-  if (fmt === 'stl') {
-    for (const m of all) { const P = m.positions, I = m.indices, nt = I.length / 3, buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf), hdr = `SubD ${what} (${unitName}, Z up)`; for (let q = 0; q < Math.min(80, hdr.length); q++) dv.setUint8(q, hdr.charCodeAt(q)); dv.setUint32(80, nt, true); let o = 84;
+  if (fmt === 'stl') { // one binary STL with every mesh in it (the format slicers like Bambu Studio open directly)
+    const nt = all.reduce((n, m) => n + m.indices.length / 3, 0), buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf), hdr = `SubD ${what} (${unitName}, Z up)`; for (let q = 0; q < Math.min(80, hdr.length); q++) dv.setUint8(q, hdr.charCodeAt(q)); dv.setUint32(80, nt, true); let o = 84;
+    for (const m of all) { const P = m.positions, I = m.indices;
       for (let t = 0; t < I.length; t += 3) { const a = zu(P[3 * I[t]], P[3 * I[t] + 1], P[3 * I[t] + 2]), b = zu(P[3 * I[t + 1]], P[3 * I[t + 1] + 1], P[3 * I[t + 1] + 2]), c = zu(P[3 * I[t + 2]], P[3 * I[t + 2] + 1], P[3 * I[t + 2] + 2]);
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
-        dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true); o += 12; for (const q of [a, b, c]) { dv.setFloat32(o, q[0], true); dv.setFloat32(o + 4, q[1], true); dv.setFloat32(o + 8, q[2], true); o += 12; } dv.setUint16(o, 0, true); o += 2; }
-      files.push({ name: base + (m.name === 'building' ? '' : '-' + m.name) + '.stl', data: new Uint8Array(buf) }); }
+        dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true); o += 12; for (const q of [a, b, c]) { dv.setFloat32(o, q[0], true); dv.setFloat32(o + 4, q[1], true); dv.setFloat32(o + 8, q[2], true); o += 12; } dv.setUint16(o, 0, true); o += 2; } }
+    files.push({ name: base + '.stl', data: new Uint8Array(buf) });
   } else {
     const out = [`# SubD Blend SOM · ${what} "${name}"`, `# units: ${unitName} (real scale), Z up`]; let vo = 0; const n6 = (x) => +x.toFixed(4);
     for (const m of all) { const P = m.positions, I = m.indices; out.push('o ' + safe(m.name)); // plain objects only (no group lines), the format Rhino reads reliably for (let i = 0; i < P.length; i += 3) { const q = zu(P[i], P[i + 1], P[i + 2]); out.push(`v ${n6(q[0])} ${n6(q[1])} ${n6(q[2])}`); }
@@ -6277,6 +6278,9 @@ async function asmPieceMeshes(ps, roofCutSet) {
     const grp = pc.o.kind === 'cluster' ? pc.o.name : 'Connectors', n = (count.get(grp) || 0) + 1; count.set(grp, n);
     out.push({ group: grp, name: grp + '_' + (pc.o.kind === 'cluster' ? 'p' + (pc.o.k + 1) : 'c' + n) + '_' + ((refItem(pc.t) || {}).name || 'tile'), positions: Q, indices: J }); });
   return out; }
+// the file type picker here and the Export file setting in Tile settings are the same setting
+$('asmFmt').value = TL.set.expFmt || 'obj'; $('asmFmt').addEventListener('change', (e) => { TL.set.expFmt = e.target.value; saveSet(); const t = $('tExpFmt'); if (t) t.value = e.target.value; });
+$('tExpFmt').addEventListener('change', (e) => { $('asmFmt').value = e.target.value; });
 $('asmExport').addEventListener('click', async () => { const a = asmCur(); if (!a) return; const ps = asmPieces(a); if (!ps.length) { toast('Nothing to export yet.'); return; }
   const btn = $('asmExport'); btn.disabled = true;
   try {
