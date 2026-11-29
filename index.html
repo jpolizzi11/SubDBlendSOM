@@ -6217,7 +6217,7 @@ asmGum.addEventListener('objectChange', () => { const g = AS.gum; if (!g) return
 // click a piece in 3D to select its cluster (a drag orbits as before)
 { let down = null; const ray = new THREE.Raycaster();
   asmCanvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  asmCanvas.addEventListener('pointerup', (e) => { if (!down || asmGum.dragging || asmGum.axis || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return; // a click (a little wobble allowed), not an orbit or a gumball grab const a = asmCur(); if (!a) return;
+  asmCanvas.addEventListener('pointerup', (e) => { if (!down || asmGum.dragging || asmGum.axis || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return; /* a click (a little wobble allowed), not an orbit or a gumball grab */ const a = asmCur(); if (!a) return;
     const r = asmCanvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), asmCam);
     const hit = ray.intersectObjects(asmGroup.children.filter((m) => m.isMesh), false)[0]; if (!hit) { if (AS.sel) { AS.sel = null; asmRenderAll(); } return; }
     const ps = asmPieces(a), H = TL.set.H, p = hit.point; let best = null, bd = Infinity; // the piece whose box holds (or is nearest) the point hit
