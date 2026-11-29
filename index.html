@@ -610,7 +610,7 @@ details.sub > .settings { padding-bottom: 6px; }
 <main class="app" id="asmApp" hidden>
   <div class="col">
     <section class="panel">
-      <h2>Assemblies <button class="btn small" id="asmNew">New assembly</button></h2>
+      <h2>Assemblies <button class="btn small" id="asmNew">New assembly</button><button class="btn small" id="asmDup" title="Make a full copy of this assembly to edit, keeping the original">Duplicate</button></h2>
       <div class="pad"><p class="note" style="margin:0">Combine clusters into one building: fit them into your plan outline, edit, then fuse.</p><div id="asmList" style="margin-top:8px"></div></div>
     </section>
     <section class="panel">
@@ -6059,6 +6059,11 @@ $('asmH').addEventListener('change', (e) => { const a = asmCur(); if (!a) return
 $('asmName').addEventListener('change', (e) => { const a = asmCur(); if (!a) return; a.name = e.target.value.trim() || a.name; saveAsm(a); renderAsmList(); });
 $('asmNew').addEventListener('click', () => { const a = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: 'assembly', name: 'Assembly ' + String.fromCharCode(65 + AS.list.length % 26), outline: null, height: 0, parts: [], extra: [], removed: [], createdAt: Date.now(), by: myClient };
   AS.list.push(a); AS.cur = a.id; store.set('asmSel', a.id); AS.view = null; AS.sel = null; saveAsm(a); asmRenderAll(); toast('Draw the plan outline (or set a rectangle), then add clusters.'); });
+// duplicate: a full, independent copy (clusters, moves, removed pieces, connectors, outline) under a new name; the original stays as it is
+$('asmDup').addEventListener('click', () => { const a = asmCur(); if (!a) { toast('Pick an assembly to duplicate.'); return; }
+  const copy = JSON.parse(JSON.stringify(a)); const base = a.name.replace(/ copy( \d+)?$/, ''); let nm = base + ' copy', n = 2; while (AS.list.some((x) => x.name === nm)) nm = base + ' copy ' + n++;
+  Object.assign(copy, { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, createdAt: Date.now(), updatedAt: Date.now(), by: myClient });
+  AS.list.push(copy); AS.cur = copy.id; store.set('asmSel', copy.id); AS.sel = null; saveAsm(copy); asmRenderAll(); status(`Duplicated "${a.name}" as "${nm}". You're now editing the copy; the original is unchanged.`, 1); });
 $('asmDelete').addEventListener('click', async () => { const a = asmCur(); if (!a || !confirmDel(a.name)) return; AS.list = AS.list.filter((x) => x.id !== a.id); AS.cur = AS.list.length ? AS.list[0].id : null;
   if (!TL.local && DB && canSave) { try { await DB.doc('clusters/' + a.id).delete(); } catch (e) { toast('Could not delete: ' + (e.message || e.code)); } } else store.set('asm', AS.list); asmRenderAll(); });
 function confirmDel(name) { return window.confirm ? window.confirm(`Delete ${name}? The clusters in it are not touched.`) : true; }
